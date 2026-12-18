@@ -44,6 +44,9 @@ const readMinutes = Math.max(1, Math.round((post.body ?? '').replace(/\s+/g, '')
               <span>UPDATED: {formatDate(post.data.updatedDate)}</span>
             )}
             <span>READ: {readMinutes} MIN</span>
+            <button type="button" class="mech-btn copy-link-btn" id="copy-link-btn">
+              COPY LINK
+            </button>
           </div>
           <h1>{post.data.title}</h1>
           {post.data.tags.length > 0 && (
@@ -77,6 +80,18 @@ const readMinutes = Math.max(1, Math.round((post.body ?? '').replace(/\s+/g, '')
 
   <script is:inline>
     (() => {
+      // Copy article link button
+      const copyLinkBtn = document.getElementById('copy-link-btn');
+      copyLinkBtn?.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(window.location.href);
+          copyLinkBtn.textContent = 'COPIED';
+          setTimeout(() => (copyLinkBtn.textContent = 'COPY LINK'), 1500);
+        } catch {
+          copyLinkBtn.textContent = 'FAILED';
+        }
+      });
+
       // Reading progress bar
       const bar = document.getElementById('reading-progress');
       const updateProgress = () => {
