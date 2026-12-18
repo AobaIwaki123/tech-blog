@@ -10,6 +10,8 @@
     "new-post": "node scripts/new-post.mjs"
   },
   "dependencies": {
-    "astro": "^5.0.0"
+    "@resvg/resvg-js": "^2.6.2",
+    "astro": "^5.0.0",
+    "satori": "^0.67.1"
   }
 }
