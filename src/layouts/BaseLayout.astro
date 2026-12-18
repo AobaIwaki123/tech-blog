@@ -5,35 +5,80 @@ interface Props {
   title: string;
   description?: string;
   noindex?: boolean;
+  showProgress?: boolean;
 }
 
-const { title, description = 'Personal tech notes and engineering blog', noindex = false } = Astro.props;
-const siteName = 'Tech Notes';
+const {
+  title,
+  description = 'Personal engineering notes and technical architecture log',
+  noindex = false,
+  showProgress = false,
+} = Astro.props;
+
+const siteName = 'AOOBA // TECH NOTES';
 const pageTitle = title === siteName ? siteName : `${title} | ${siteName}`;
 ---
 
 <!doctype html>
-<html lang="ja">
+<html lang="ja" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
     {noindex && <meta name="robots" content="noindex, nofollow" />}
+    <script is:inline>
+      (() => {
+        const saved = localStorage.getItem('theme');
+        if (saved === 'light' || saved === 'dark') {
+          document.documentElement.dataset.theme = saved;
+        }
+      })();
+    </script>
   </head>
   <body>
+    {showProgress && <div class="progress-bar" id="reading-progress" />}
+
     <header class="site-header">
       <div class="container site-header-inner">
-        <a href="/" class="site-title">{siteName}</a>
+        <a href="/" class="site-brand">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <span>{siteName}</span>
+        </a>
+        <div class="header-controls">
+          <button type="button" class="mech-btn" id="theme-toggle" aria-label="Toggle color theme">
+            THEME: DARK
+          </button>
+        </div>
       </div>
     </header>
+
     <main class="container">
       <slot />
     </main>
+
     <footer class="site-footer">
       <div class="container">
-        <span>Personal Tech Blog</span>
+        <span>SYS // BLOG.AOOBA.NET</span>
       </div>
     </footer>
+
+    <script is:inline>
+      (() => {
+        const btn = document.getElementById('theme-toggle');
+        const root = document.documentElement;
+        const syncLabel = () => {
+          const t = root.dataset.theme === 'light' ? 'LIGHT' : 'DARK';
+          if (btn) btn.textContent = `THEME: ${t}`;
+        };
+        syncLabel();
+        btn?.addEventListener('click', () => {
+          const next = root.dataset.theme === 'light' ? 'dark' : 'light';
+          root.dataset.theme = next;
+          localStorage.setItem('theme', next);
+          syncLabel();
+        });
+      })();
+    </script>
   </body>
 </html>

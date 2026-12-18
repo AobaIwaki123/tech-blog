@@ -6,33 +6,144 @@ const posts = (await getCollection('posts'))
   .filter((post) => !post.data.draft && !post.data.unlisted)
   .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
 
-const formatDate = (date: Date) =>
-  date.toISOString().slice(0, 10);
+const allTags = Array.from(
+  new Set(posts.flatMap((post) => post.data.tags))
+).sort();
+
+const formatDate = (date: Date) => date.toISOString().slice(0, 10);
+const latestDate = posts[0] ? formatDate(posts[0].data.pubDate) : '---';
+
+const estimateMinutes = (body: string | undefined) => {
+  const len = (body ?? '').replace(/\s+/g, '').length;
+  return Math.max(1, Math.round(len / 500));
+};
 ---
 
-<BaseLayout title="Tech Notes">
-  <ul class="post-list">
-    {posts.map((post) => (
-      <li class="post-card">
-        <h2 class="post-card-title">
-          <a href={`/posts/${post.id}/`}>{post.data.title}</a>
-        </h2>
-        <div class="post-meta">
-          <time datetime={post.data.pubDate.toISOString()}>
-            {formatDate(post.data.pubDate)}
-          </time>
-          {post.data.tags.length > 0 && (
-            <div class="tag-list">
-              {post.data.tags.map((tag) => (
-                <span class="tag">{tag}</span>
-              ))}
+<BaseLayout title="AOOBA // TECH NOTES">
+  <section class="status-strip" aria-label="Blog telemetry">
+    <div class="status-group">
+      <span class="status-pill">INDEX: ONLINE</span>
+      <span class="status-item">POSTS: <strong>{String(posts.length).padStart(2, '0')}</strong></span>
+      <span class="status-item">TAGS: <strong>{String(allTags.length).padStart(2, '0')}</strong></span>
+    </div>
+    <span class="status-item">LATEST: <strong>{latestDate}</strong></span>
+  </section>
+
+  <section class="toolbar" aria-label="Search and filter">
+    <div class="search-wrap">
+      <span class="search-prefix">&gt;_</span>
+      <input
+        type="search"
+        id="post-search"
+        class="search-input"
+        placeholder="Filter by title, description, or tag..."
+        autocomplete="off"
+      />
+      <span class="search-kbd">/</span>
+    </div>
+    {allTags.length > 0 && (
+      <div class="tag-bar" id="tag-bar">
+        <button type="button" class="tag-chip active" data-tag="">ALL</button>
+        {allTags.map((tag) => (
+          <button type="button" class="tag-chip" data-tag={tag}>#{tag}</button>
+        ))}
+      </div>
+    )}
+  </section>
+
+  <section class="index-panel" aria-label="Article index">
+    <div class="index-header">
+      <span>ID / DATE</span>
+      <span>TITLE &amp; SUMMARY</span>
+      <span style="text-align: right;">TAGS / READ</span>
+    </div>
+    <ul class="index-list" id="index-list">
+      {posts.map((post, idx) => {
+        const num = String(posts.length - idx).padStart(2, '0');
+        const mins = estimateMinutes(post.body);
+        const searchBlob = `${post.data.title} ${post.data.description ?? ''} ${post.data.tags.join(' ')}`.toLowerCase();
+        return (
+          <li
+            class="index-row"
+            data-search={searchBlob}
+            data-tags={post.data.tags.join(',')}
+          >
+            <div class="row-meta-col">
+              <span class="row-num">#{num}</span>
+              <time datetime={post.data.pubDate.toISOString()}>
+                {formatDate(post.data.pubDate)}
+              </time>
             </div>
-          )}
-        </div>
-        {post.data.description && (
-          <p class="post-description">{post.data.description}</p>
-        )}
-      </li>
-    ))}
-  </ul>
+            <div class="row-main-col">
+              <h2 class="row-title">
+                <a href={`/posts/${post.id}/`}>{post.data.title}</a>
+              </h2>
+              {post.data.description && (
+                <p class="row-desc">{post.data.description}</p>
+              )}
+            </div>
+            <div class="row-side-col">
+              <div class="row-tags">
+                {post.data.tags.map((tag) => (
+                  <span class="tag">{tag}</span>
+                ))}
+              </div>
+              <span class="read-time">{mins} MIN READ</span>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+    <div class="empty-state" id="empty-state" hidden>
+      NO MATCHING ENTRIES FOUND.
+    </div>
+  </section>
+
+  <script is:inline>
+    (() => {
+      const searchInput = document.getElementById('post-search');
+      const tagBar = document.getElementById('tag-bar');
+      const rows = Array.from(document.querySelectorAll('#index-list .index-row'));
+      const emptyState = document.getElementById('empty-state');
+      let activeTag = '';
+
+      const applyFilter = () => {
+        const q = (searchInput?.value ?? '').trim().toLowerCase();
+        let visible = 0;
+        for (const row of rows) {
+          const blob = row.dataset.search ?? '';
+          const tags = (row.dataset.tags ?? '').split(',').filter(Boolean);
+          const matchQuery = !q || blob.includes(q);
+          const matchTag = !activeTag || tags.includes(activeTag);
+          const show = matchQuery && matchTag;
+          row.hidden = !show;
+          if (show) visible++;
+        }
+        if (emptyState) emptyState.hidden = visible > 0;
+      };
+
+      searchInput?.addEventListener('input', applyFilter);
+
+      tagBar?.addEventListener('click', (e) => {
+        const btn = e.target.closest('.tag-chip');
+        if (!btn) return;
+        activeTag = btn.dataset.tag ?? '';
+        tagBar.querySelectorAll('.tag-chip').forEach((el) => {
+          el.classList.toggle('active', el === btn);
+        });
+        applyFilter();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === '/' && document.activeElement !== searchInput) {
+          e.preventDefault();
+          searchInput?.focus();
+        } else if (e.key === 'Escape' && document.activeElement === searchInput) {
+          if (searchInput) searchInput.value = '';
+          searchInput?.blur();
+          applyFilter();
+        }
+      });
+    })();
+  </script>
 </BaseLayout>
