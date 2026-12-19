@@ -82,6 +82,22 @@ const readMinutes = Math.max(1, Math.round((post.body ?? '').replace(/\s+/g, '')
     </div>
   </div>
 
+  <div class="lightbox-overlay" id="diagram-lightbox" role="dialog" aria-modal="true" aria-label="Diagram viewer">
+    <div class="lightbox-toolbar">
+      <span id="lightbox-label">DIAGRAM // VIEWER</span>
+      <div class="lightbox-controls">
+        <button type="button" class="mech-btn" id="lb-zoom-out">-</button>
+        <span id="lb-zoom-pct">100%</span>
+        <button type="button" class="mech-btn" id="lb-zoom-in">+</button>
+        <button type="button" class="mech-btn" id="lb-reset">RESET</button>
+        <button type="button" class="mech-btn" id="lb-close">ESC // CLOSE</button>
+      </div>
+    </div>
+    <div class="lightbox-stage" id="lightbox-stage">
+      <div class="lightbox-content" id="lightbox-content"></div>
+    </div>
+  </div>
+
   <script is:inline>
     (() => {
       // Copy article link button
@@ -107,9 +123,144 @@ const readMinutes = Math.max(1, Math.round((post.body ?? '').replace(/\s+/g, '')
       window.addEventListener('scroll', updateProgress, { passive: true });
       updateProgress();
 
-      // Enhance code blocks with header + copy button
+      // Wrap tables in horizontal scroll container
+      document.querySelectorAll('.prose table').forEach((table) => {
+        if (table.parentElement?.classList.contains('table-wrap')) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'table-wrap';
+        table.parentNode?.insertBefore(wrap, table);
+        wrap.appendChild(table);
+      });
+
+      // Fullscreen Zoom & Pan Lightbox
+      const overlay = document.getElementById('diagram-lightbox');
+      const stage = document.getElementById('lightbox-stage');
+      const contentEl = document.getElementById('lightbox-content');
+      const labelEl = document.getElementById('lightbox-label');
+      const zoomPctEl = document.getElementById('lb-zoom-pct');
+      let scale = 1;
+      let tx = 0;
+      let ty = 0;
+      let dragging = false;
+      let startX = 0;
+      let startY = 0;
+
+      const applyTransform = () => {
+        if (contentEl) {
+          contentEl.style.transform = `translate(${tx}px, ${ty}px) scale(${scale})`;
+        }
+        if (zoomPctEl) {
+          zoomPctEl.textContent = `${Math.round(scale * 100)}%`;
+        }
+      };
+
+      const resetView = () => {
+        scale = 1;
+        tx = 0;
+        ty = 0;
+        applyTransform();
+      };
+
+      const openLightbox = (node, label) => {
+        if (!overlay || !contentEl) return;
+        contentEl.innerHTML = '';
+        const clone = node.cloneNode(true);
+        if (clone.tagName?.toLowerCase() === 'svg') {
+          clone.removeAttribute('style');
+        }
+        contentEl.appendChild(clone);
+        if (labelEl) labelEl.textContent = label || 'DIAGRAM // VIEWER';
+        resetView();
+        overlay.classList.add('open');
+        document.body.style.overflow = 'hidden';
+      };
+
+      const closeLightbox = () => {
+        overlay?.classList.remove('open');
+        document.body.style.overflow = '';
+      };
+
+      document.getElementById('lb-zoom-in')?.addEventListener('click', () => {
+        scale = Math.min(4, scale + 0.25);
+        applyTransform();
+      });
+      document.getElementById('lb-zoom-out')?.addEventListener('click', () => {
+        scale = Math.max(0.5, scale - 0.25);
+        applyTransform();
+      });
+      document.getElementById('lb-reset')?.addEventListener('click', resetView);
+      document.getElementById('lb-close')?.addEventListener('click', closeLightbox);
+
+      stage?.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.15 : -0.15;
+        scale = Math.min(4, Math.max(0.5, scale + delta));
+        applyTransform();
+      }, { passive: false });
+
+      stage?.addEventListener('mousedown', (e) => {
+        dragging = true;
+        startX = e.clientX - tx;
+        startY = e.clientY - ty;
+        stage.classList.add('dragging');
+      });
+      window.addEventListener('mousemove', (e) => {
+        if (!dragging) return;
+        tx = e.clientX - startX;
+        ty = e.clientY - startY;
+        applyTransform();
+      });
+      window.addEventListener('mouseup', () => {
+        dragging = false;
+        stage?.classList.remove('dragging');
+      });
+      stage?.addEventListener('dblclick', resetView);
+      window.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && overlay?.classList.contains('open')) {
+          closeLightbox();
+        }
+      });
+
+      const wrapDiagram = (target, label, contentNode) => {
+        const frame = document.createElement('div');
+        frame.className = 'diagram-frame';
+
+        const header = document.createElement('div');
+        header.className = 'diagram-bar';
+        header.innerHTML = `<span>${label}</span>`;
+
+        const expandBtn = document.createElement('button');
+        expandBtn.type = 'button';
+        expandBtn.className = 'copy-btn';
+        expandBtn.textContent = 'EXPAND';
+        expandBtn.addEventListener('click', () => openLightbox(contentNode, label));
+        header.appendChild(expandBtn);
+
+        const body = document.createElement('div');
+        body.className = 'diagram-body';
+        body.appendChild(contentNode);
+        body.addEventListener('click', () => openLightbox(contentNode, label));
+
+        frame.appendChild(header);
+        frame.appendChild(body);
+        target.parentNode?.replaceChild(frame, target);
+      };
+
+      // Enhance images with expandable diagram frame
+      document.querySelectorAll('.prose img').forEach((img) => {
+        const anchor = img.parentElement?.tagName === 'A' ? img.parentElement : img;
+        const label = img.getAttribute('alt') ? `FIGURE // ${img.getAttribute('alt').toUpperCase()}` : 'FIGURE // IMAGE';
+        wrapDiagram(anchor, label, img);
+      });
+
+      // Enhance non-mermaid code blocks with header + copy button
+      const mermaidPres = [];
       document.querySelectorAll('.prose pre').forEach((pre) => {
-        const lang = pre.getAttribute('data-language') || 'text';
+        const lang = (pre.getAttribute('data-language') || 'text').toLowerCase();
+        if (lang === 'mermaid') {
+          mermaidPres.push(pre);
+          return;
+        }
         const wrap = document.createElement('div');
         wrap.className = 'code-block-wrap';
 
@@ -137,6 +288,36 @@ const readMinutes = Math.max(1, Math.round((post.body ?? '').replace(/\s+/g, '')
         wrap.appendChild(header);
         wrap.appendChild(pre);
       });
+
+      // Render Mermaid diagrams dynamically when present
+      if (mermaidPres.length > 0) {
+        import('https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs')
+          .then(async ({ default: mermaid }) => {
+            const isLight = document.documentElement.dataset.theme === 'light';
+            mermaid.initialize({
+              startOnLoad: false,
+              theme: isLight ? 'default' : 'dark',
+              securityLevel: 'strict',
+              flowchart: { useMaxWidth: true, htmlLabels: true, curve: 'basis' },
+            });
+            for (let i = 0; i < mermaidPres.length; i++) {
+              const pre = mermaidPres[i];
+              const code = pre.textContent ?? '';
+              try {
+                const { svg } = await mermaid.render(`mermaid-diagram-${i}`, code);
+                const holder = document.createElement('div');
+                holder.innerHTML = svg;
+                const svgEl = holder.querySelector('svg');
+                if (svgEl) {
+                  wrapDiagram(pre, 'DIAGRAM // MERMAID', svgEl);
+                }
+              } catch (err) {
+                console.error('Mermaid render failed:', err);
+              }
+            }
+          })
+          .catch((err) => console.error('Failed to load Mermaid:', err));
+      }
     })();
   </script>
 </BaseLayout>
