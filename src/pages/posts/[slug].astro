@@ -164,11 +164,37 @@ const readMinutes = Math.max(1, Math.round((post.body ?? '').replace(/\s+/g, '')
       const openLightbox = (node, label) => {
         if (!overlay || !contentEl) return;
         contentEl.innerHTML = '';
-        const clone = node.cloneNode(true);
-        if (clone.tagName?.toLowerCase() === 'svg') {
-          clone.removeAttribute('style');
+        if (node.tagName?.toLowerCase() === 'svg') {
+          const vb = node.viewBox?.baseVal;
+          const rect = node.getBoundingClientRect();
+          const vbW = vb && vb.width > 0 ? vb.width : Math.max(rect.width, 800);
+          const vbH = vb && vb.height > 0 ? vb.height : Math.max(rect.height, 450);
+          const maxW = window.innerWidth * 0.9;
+          const maxH = window.innerHeight * 0.8;
+          const fitRatio = Math.min(maxW / vbW, maxH / vbH);
+          const targetW = Math.max(320, Math.round(vbW * fitRatio));
+          const targetH = Math.max(200, Math.round(vbH * fitRatio));
+
+          const origId = node.getAttribute('id');
+          let markup = node.outerHTML;
+          if (origId) {
+            const lbId = `${origId}-lb`;
+            markup = markup.split(origId).join(lbId);
+          }
+          contentEl.innerHTML = markup;
+          const lbSvg = contentEl.querySelector('svg');
+          if (lbSvg) {
+            lbSvg.setAttribute('width', String(targetW));
+            lbSvg.setAttribute('height', String(targetH));
+            lbSvg.style.width = `${targetW}px`;
+            lbSvg.style.height = `${targetH}px`;
+            lbSvg.style.maxWidth = 'none';
+            lbSvg.style.maxHeight = 'none';
+          }
+        } else {
+          const clone = node.cloneNode(true);
+          contentEl.appendChild(clone);
         }
-        contentEl.appendChild(clone);
         if (labelEl) labelEl.textContent = label || 'DIAGRAM // VIEWER';
         resetView();
         overlay.classList.add('open');

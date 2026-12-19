@@ -832,13 +832,16 @@ main.container {
   max-width: none;
 }
 
-.lightbox-content svg,
 .lightbox-content img {
   display: block;
   max-width: 92vw;
   max-height: 82vh;
   width: auto;
   height: auto;
+}
+
+.lightbox-content svg {
+  display: block;
 }
 
 .site-footer {
